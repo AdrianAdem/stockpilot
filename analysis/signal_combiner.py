@@ -28,7 +28,7 @@ class SignalCombiner:
         self.strategies = strategies
         self.claude = claude
         self.min_score = min_score
-        # Hard cap on Claude (Haiku+Sonnet) calls per scan to bound token cost.
+        # Hard cap on Claude (Haiku+Opus) calls per scan to bound token cost.
         self.max_claude_calls = max_claude_calls
 
     async def generate_combined_signals(
