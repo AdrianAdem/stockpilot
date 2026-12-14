@@ -11,9 +11,15 @@ from storage.models import Action, ClaudeAnalysis, Signal
 logger = structlog.get_logger()
 
 # Model IDs — bare aliases, never date-suffixed (suffixes 404).
-# 2-tier by design: cheap Haiku screen, Sonnet deep-dive only on candidates.
-HAIKU_MODEL = "claude-haiku-4-5"
-SONNET_MODEL = "claude-sonnet-4-6"
+# 2-tier by design: cheap Haiku screen, Opus deep-dive only on candidates.
+HAIKU_MODEL = "claude-haiku-5-5"
+DEEP_MODEL = "claude-opus-5-5"
+
+# Both models think before answering (adaptive thinking, always on for Opus
+# 5.5). Thinking tokens count against max_tokens, so the caps leave room for
+# it; effort is set explicitly because the default differs per model.
+SCREEN_EFFORT = "low"  # yes/no setup filter, high volume
+DEEP_EFFORT = "medium"
 
 # An empty credit balance will not fix itself within one scan; retrying every
 # 15 minutes only produced thousands of failed calls and log noise.
@@ -21,8 +27,8 @@ BILLING_RETRY_AFTER = timedelta(hours=6)
 
 # Pricing per 1M tokens (input, output)
 PRICING = {
-    "haiku": (1.00, 5.00),
-    "sonnet": (3.00, 15.00),
+    "haiku": (0.10, 0.50),
+    "opus": (4.00, 20.00),
 }
 
 HAIKU_SYSTEM = """You are a stock screening filter. Evaluate whether this stock currently has a trading setup. Respond ONLY with JSON.
@@ -33,7 +39,7 @@ tradeable=true only when clear setup is recognizable. Be strict."""
 
 # Static instructions only — keeps the cached prefix byte-identical across symbols.
 # Per-symbol data goes in the user message so prompt caching actually hits.
-SONNET_SYSTEM = """You are a quantitative stock analyst.
+DEEP_SYSTEM = """You are a quantitative stock analyst.
 
 You will receive a stock's symbol, current price, technical indicators, whale (13F) activity, recent news, macro environment, and the current portfolio. Produce a trading recommendation.
 
@@ -64,7 +70,7 @@ Rules:
 
 
 class ClaudeAnalyst:
-    """Two-tier LLM analysis: a cheap Haiku screen in front of Sonnet.
+    """Two-tier LLM analysis: a cheap Haiku screen in front of Opus.
 
     Tracks API health so an outage is reported explicitly instead of silently
     degrading into technical-only signals, and logs token cost per call.
@@ -124,7 +130,8 @@ BB Position: {tech_data.get("BB_position", "?")}"""
         try:
             resp = await self.client.messages.create(
                 model=HAIKU_MODEL,
-                max_tokens=200,
+                max_tokens=2000,
+                output_config={"effort": SCREEN_EFFORT},
                 system=[
                     {"type": "text", "text": HAIKU_SYSTEM, "cache_control": {"type": "ephemeral"}}
                 ],
@@ -132,7 +139,8 @@ BB Position: {tech_data.get("BB_position", "?")}"""
             )
             await self._track_usage(resp, "haiku")
             self.api_healthy = True
-            return self._parse_json(resp.content[0].text)
+            text = self._answer_text(resp, "haiku", symbol)
+            return self._parse_json(text) if text else None
         except anthropic.APIError as e:
             # Real API failure (auth/rate/timeout/connection) — loud, tracked.
             logger.error(
@@ -159,7 +167,7 @@ BB Position: {tech_data.get("BB_position", "?")}"""
     ) -> ClaudeAnalysis | None:
         if self._paused():
             return None
-        # Per-symbol data in the user turn — the static SONNET_SYSTEM stays cached.
+        # Per-symbol data in the user turn — the static DEEP_SYSTEM stays cached.
         user_content = f"""Stock: {symbol}
 Current Price: ${tech_data.get("price", "?")}
 Technical Data: {json.dumps(tech_data, default=str)}
@@ -172,16 +180,18 @@ Analyze this stock and provide your recommendation."""
 
         try:
             resp = await self.client.messages.create(
-                model=SONNET_MODEL,
-                max_tokens=500,
+                model=DEEP_MODEL,
+                max_tokens=8000,
+                output_config={"effort": DEEP_EFFORT},
                 system=[
-                    {"type": "text", "text": SONNET_SYSTEM, "cache_control": {"type": "ephemeral"}}
+                    {"type": "text", "text": DEEP_SYSTEM, "cache_control": {"type": "ephemeral"}}
                 ],
                 messages=[{"role": "user", "content": user_content}],
             )
-            await self._track_usage(resp, "sonnet")
+            await self._track_usage(resp, "opus")
             self.api_healthy = True
-            data = self._parse_json(resp.content[0].text)
+            text = self._answer_text(resp, "opus", symbol)
+            data = self._parse_json(text) if text else None
             if not data:
                 return None
 
@@ -198,16 +208,41 @@ Analyze this stock and provide your recommendation."""
         except anthropic.APIError as e:
             logger.error(
                 "claude_api_failure",
-                model="sonnet",
+                model="opus",
                 symbol=symbol,
                 error_type=type(e).__name__,
                 error=str(e),
             )
-            await self._log_failure("sonnet", f"{type(e).__name__}: {e}")
+            await self._log_failure("opus", f"{type(e).__name__}: {e}")
             return None
         except Exception as e:
-            logger.error("sonnet_analysis_error", symbol=symbol, error=str(e))
+            logger.error("deep_analysis_error", symbol=symbol, error=str(e))
             return None
+
+    @staticmethod
+    def _answer_text(resp, model: str, symbol: str) -> str | None:
+        """The model's visible answer, or None if it declined or ran out of room.
+
+        Responses start with (possibly empty) thinking blocks, so the answer
+        is the text blocks, not content[0]. A refusal arrives as HTTP 200 with
+        stop_reason "refusal" and must be checked before reading content.
+        """
+        if resp.stop_reason == "refusal":
+            details = getattr(resp, "stop_details", None)
+            logger.warning(
+                "claude_refusal",
+                model=model,
+                symbol=symbol,
+                category=getattr(details, "category", None),
+            )
+            return None
+        text = "".join(b.text for b in resp.content if b.type == "text").strip()
+        if not text:
+            logger.warning(
+                "claude_empty_answer", model=model, symbol=symbol, stop_reason=resp.stop_reason
+            )
+            return None
+        return text
 
     def _parse_json(self, text: str) -> dict | None:
         text = text.strip()

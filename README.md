@@ -35,7 +35,7 @@ StockPilot separates those concerns. Four independent signal sources are merged 
 ## Features
 
 - **Three weighted strategies plus an LLM veto** — momentum, mean reversion and 13F whale-following are merged into one score with a configurable entry threshold; the LLM analyst can reject a setup but never raises or lowers its score.
-- **Two-tier LLM analysis** — Claude Haiku screens candidates cheaply; only survivors reach Claude Sonnet for full analysis (technicals + news + institutional flow + macro). A per-scan call budget caps token spend, decisions are cached per symbol per day, and the static system prompt is cached.
+- **Two-tier LLM analysis** — Claude Haiku 5.5 screens candidates cheaply; only survivors reach Claude Opus 5.5 for full analysis (technicals + news + institutional flow + macro). A per-scan call budget caps token spend, decisions are cached per symbol per day, and the static system prompt is cached. Refusals and empty answers are logged and treated as "no confirmation".
 - **13F institutional tracking** — parses SEC EDGAR filings for 8 funds (Berkshire Hathaway, Bridgewater, Soros, Renaissance Technologies, Citadel, Pershing Square, Third Point, Appaloosa), diffs consecutive quarters and resolves issuer names to tradeable tickers to build a buy-consensus signal.
 - **Risk-based position sizing** — each trade is sized so that being stopped out costs the same fraction of equity (default 0.25%), so a wide-stop name gets a small position rather than the same weight as a tight-stop one. Bounded by a hard 5% per-position cap.
 - **Live entries mirror the backtest** — signals use completed daily bars; each signal gets one entry attempt in the first hour of the session (the backtest fills at the open); every initial stop is `fill − 2×ATR`, and entries without an ATR are skipped. Not yet in the backtest: whale-following, the Claude veto, the 50% partial take-profit and the 10-day time stop (see [FORWARD-TEST.md](FORWARD-TEST.md)).
@@ -95,8 +95,8 @@ flowchart TB
     end
 
     subgraph ai[LLM analysis]
-        H[Tier 1: Haiku<br/>cheap screen]
-        S[Tier 2: Sonnet<br/>deep analysis]
+        H[Tier 1: Haiku 5.5<br/>cheap screen]
+        S[Tier 2: Opus 5.5<br/>deep analysis]
     end
 
     COMB[Signal combiner<br/>weighted score]
