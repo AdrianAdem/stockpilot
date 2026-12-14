@@ -12,6 +12,13 @@ intraday low, max 15 concurrent positions, 80% invested cap.
 Each experiment freezes everything except the variable under test. Where the
 trade count is identical across rows, the entry set was provably unchanged.
 
+> **Correction, 2026-12-12 — every result below is invalid.** All harnesses
+> (and the live bot) used raw, split-unadjusted Alpaca bars: a 10:1 split looked
+> like a −90% crash, a reverse split like a rally. The AMCR "+460%" trade cited in
+> section 1 was a 1:5 reverse split, not a trend. Re-run on adjusted data, the
+> risk-sized strategy goes from Sharpe +0.67 to **−0.32** over the same window.
+> The tables are kept as a record of how decisions were made, not as evidence.
+
 > **Correction, 2026-10-18.** An audit found two defects in the harnesses that
 > sections 1–3 were originally run on: signals lagged one session (the date
 > filter compared New-York-stamped bars against UTC midnight), and same-day

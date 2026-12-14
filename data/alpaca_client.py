@@ -12,6 +12,11 @@ logger = structlog.get_logger()
 
 MAX_RETRIES = 3
 RATE_LIMIT_DELAY = 0.3  # ~200 req/min
+# Alpaca returns raw (unadjusted) bars by default, so a 10:1 split shows up
+# as a -90% day and a reverse split as a rally. That corrupted every SMA, ATR,
+# RSI and Bollinger value spanning a split, and every backtest. "all" adjusts
+# for splits and dividends; the latest bar equals the traded price either way.
+BAR_ADJUSTMENT = "all"
 
 
 class AlpacaClient:
@@ -97,6 +102,7 @@ class AlpacaClient:
                        limit: int = 200, start: str | None = None) -> pd.DataFrame:
         params = {
             "timeframe": timeframe, "limit": limit, "feed": "iex",
+            "adjustment": BAR_ADJUSTMENT,
             "start": start or self._default_start(timeframe, limit),
         }
         data = await self._request(
@@ -121,6 +127,7 @@ class AlpacaClient:
                 "timeframe": "1Day",
                 "limit": limit,
                 "feed": "iex",
+                "adjustment": BAR_ADJUSTMENT,
                 "sort": "desc",
                 "start": (cutoff - timedelta(days=int(limit * 1.5) + 10)).isoformat(),
                 "end": (cutoff - timedelta(seconds=1)).isoformat(),
@@ -177,6 +184,7 @@ class AlpacaClient:
                 # it up and paginate via next_page_token below.
                 "limit": min(limit * len(chunk), 10000),
                 "feed": "iex",
+                "adjustment": BAR_ADJUSTMENT,
                 "start": self._default_start(timeframe, limit),
             }
             if cutoff is not None:
