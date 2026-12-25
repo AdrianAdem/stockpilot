@@ -45,3 +45,6 @@ Thumbs.db
 # --- Tooling ---
 .ruff_cache/
 .pytest_cache/
+
+# --- Forward-test ledgers (local runtime data) ---
+forward_data/
