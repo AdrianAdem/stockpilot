@@ -28,27 +28,29 @@ can add evidence.
 
 ## Duration and criteria
 
-Test window: **2026-12-28 to 2027-06-30**, measured after costs.
+Test window: **2026-12-28 to 2029-12-31** (three years), measured after costs.
+It was first set to six months and lengthened on 2026-12-25, before the first
+session, because six months says almost nothing.
 
 | Result | Condition |
 |---|---|
-| **Failed** | drawdown of 5% or worse at any time (stop immediately), or net return ≤ 0 at the end |
-| **Passed** | net return > 0, Sharpe ≥ 0.5 and at least 10 closed trades |
-| **Undecided** | anything else: extend once to 2027-12-31, same conditions |
-| **Inconclusive** | still undecided on 2027-12-31: counts as not passed |
+| **Failed** | drawdown of 10% or worse at any time (stop immediately), or net return ≤ 0 at the end |
+| **Passed** | at the end: net return > 0, Sharpe ≥ 0.5 and at least 60 closed trades |
+| **Inconclusive** | anything else: counts as not passed |
 
-For scale, over rolling six-month windows from 2007 to 2026 the backtest had a
-median of 16 closed trades and a median return of +0.6%; 1 window in 20 had a
-drawdown of about 4.5% or worse, and 38% of windows did not make money.
+There is no early pass and no extension. Interim reports are for information only.
+
+For scale, over rolling three-year windows from 2007 to 2026 the backtest had a
+median of 90 closed trades and a median total return of +2.9%; about 1 window in
+20 had a drawdown of 9.4% or worse, and 17% of windows did not make money.
 
 ## What this can and cannot show
 
-**Very little.** Over six months the standard error of an annualised Sharpe ratio
-is about 1.4. A rule with no edge at all would still show a Sharpe of 0.5 or more
-roughly one time in three; a rule with a true Sharpe of 0.5 only one time in two.
-"Passed" therefore means "not contradicted", not "proven". It never justifies
-real money or a challenge fee on its own. "Failed" can also be bad luck, but it
-ends the test.
+**Still limited.** Over three years the standard error of an annualised Sharpe
+ratio is about 0.6. A rule with no edge would still show a Sharpe of 0.5 or more
+roughly one time in five (six months: one in three); a rule with a true Sharpe of
+0.5 only one time in two. "Passed" means "some support", not "proven". It never
+justifies real money or a challenge fee on its own.
 
 ## Running it
 

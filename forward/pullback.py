@@ -32,11 +32,10 @@ VOL_TARGET, VOL_WINDOW, MAX_LEVERAGE = 0.10, 60, 2.0
 TREND_WINDOW, EXIT_WINDOW, RSI_ENTRY = 200, 5, 10
 
 START = date(2026, 12, 28)
-END = date(2027, 6, 30)
-END_EXTENDED = date(2027, 12, 31)
-MAX_DRAWDOWN = -0.05
+END = date(2029, 12, 31)
+MAX_DRAWDOWN = -0.10
 MIN_SHARPE = 0.5
-MIN_TRADES = 10
+MIN_TRADES = 60
 
 LEDGER = Path(__file__).resolve().parent.parent / "forward_data" / "pullback_ledger.csv"
 NEW_YORK = ZoneInfo("America/New_York")
@@ -127,7 +126,7 @@ def update(ledger: pd.DataFrame, raw: dict[str, pd.Series], now: datetime) -> pd
     names = list(MARKETS)
     rows = ledger.to_dict("records")
 
-    for t in calendar[(calendar >= first) & (calendar <= pd.Timestamp(END_EXTENDED))]:
+    for t in calendar[(calendar >= first) & (calendar <= pd.Timestamp(END))]:
         i = calendar.get_loc(t)
         signal_day = calendar[i - 2].date().isoformat()
         recorded = next((r for r in reversed(rows[-3:]) if r["date"] == signal_day), None)
@@ -187,19 +186,16 @@ def verdict(ledger: pd.DataFrame) -> str:
     """Apply the pre-registered criteria to the ledger."""
     if ledger.empty:
         return "RUNNING"
-    last = date.fromisoformat(ledger["date"].iloc[-1])
-    for end in (END, END_EXTENDED):
-        window = ledger[ledger["date"] <= end.isoformat()]
-        s = stats(window)
-        if s["max_drawdown"] <= MAX_DRAWDOWN:
-            return "FAILED (drawdown limit)"
-        # the window is complete once its last session is in the ledger
-        if last < end:
-            return "RUNNING"
-        if s["return"] <= 0:
-            return "FAILED (no profit)"
-        if s["sharpe"] >= MIN_SHARPE and s["closed_trades"] >= MIN_TRADES:
-            return "PASSED"
+    s = stats(ledger)
+    if s["max_drawdown"] <= MAX_DRAWDOWN:
+        return "FAILED (drawdown limit)"
+    # the window is complete once its last session is in the ledger
+    if date.fromisoformat(ledger["date"].iloc[-1]) < END:
+        return "RUNNING"
+    if s["return"] <= 0:
+        return "FAILED (no profit)"
+    if s["sharpe"] >= MIN_SHARPE and s["closed_trades"] >= MIN_TRADES:
+        return "PASSED"
     return "INCONCLUSIVE (not passed)"
 
 

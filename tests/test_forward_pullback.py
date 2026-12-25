@@ -11,7 +11,7 @@ from forward import pullback as pb
 
 
 def _raw(seed: int = 1) -> dict[str, pd.Series]:
-    days = pd.bdate_range("2025-06-02", "2027-12-31")
+    days = pd.bdate_range("2025-06-02", "2029-12-31")
     rng = np.random.default_rng(seed)
     raw = {
         name: pd.Series(100 * np.cumprod(1 + rng.normal(0.001, 0.01, len(days))), index=days)
@@ -71,7 +71,7 @@ def test_costs_and_financing_reduce_the_return():
     assert np.allclose(ledger["net"], ledger["gross"] - ledger["cost"] - ledger["financing"])
 
 
-def _ledger(end: str, daily: list[float], trades: int = 20) -> pd.DataFrame:
+def _ledger(end: str, daily: list[float], trades: int = 90) -> pd.DataFrame:
     days = pd.bdate_range(pb.START, end)
     held = np.zeros(len(days))
     held[1 : 2 * trades : 2] = 0.1
@@ -84,12 +84,11 @@ def _ledger(end: str, daily: list[float], trades: int = 20) -> pd.DataFrame:
 @pytest.mark.parametrize(
     "ledger, expected",
     [
-        (_ledger("2027-03-31", [0.002, -0.001]), "RUNNING"),
-        (_ledger("2027-03-31", [-0.01]), "FAILED (drawdown limit)"),
-        (_ledger("2027-06-30", [0.002, -0.001]), "PASSED"),
-        (_ledger("2027-06-30", [0.001, -0.0011]), "FAILED (no profit)"),
-        (_ledger("2027-06-30", [0.002, -0.001], trades=3), "RUNNING"),
-        (_ledger("2027-12-31", [0.002, -0.001], trades=3), "INCONCLUSIVE (not passed)"),
+        (_ledger("2027-06-30", [0.002, -0.001]), "RUNNING"),
+        (_ledger("2027-06-30", [-0.01]), "FAILED (drawdown limit)"),
+        (_ledger("2029-12-31", [0.002, -0.001]), "PASSED"),
+        (_ledger("2029-12-31", [0.001, -0.001001]), "FAILED (no profit)"),
+        (_ledger("2029-12-31", [0.002, -0.001], trades=30), "INCONCLUSIVE (not passed)"),
     ],
 )
 def test_verdict(ledger, expected):
